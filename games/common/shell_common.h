@@ -53,10 +53,10 @@ extern std::atomic<float> g_virtual_axis[6];
 extern std::atomic<float> g_virtual_camera_dx;
 extern std::atomic<float> g_virtual_camera_dy;
 // Points of drag in one frame that mean a fully pushed right stick (before sensitivity, which the
-// touchpad applies when it adds the drag). Calibrated to a finger: a slow drag moves about 2 points
-// in a frame, a comfortable swipe about 4, so 4 points a frame is a full push. 32 was a thumb's
-// whole travel in a frame, which made an ordinary drag barely move the camera at all.
-constexpr float kCameraDragPointsPerFullStick = 4.0f;
+// touchpad applies when it adds the drag). Calibrated to a finger: a slow drag moves about 1 point
+// in a frame, a comfortable swipe about 2, so 2 points a frame is a full push. Doubled from 4 at
+// the player's request (2026-11-25): the camera felt slow.
+constexpr float kCameraDragPointsPerFullStick = 2.0f;
 void add_camera_drag(float dx, float dy);  // accumulate a drag delta (any thread)
 void clear_camera_drag();                  // drop any drag not yet polled (any thread)
 extern std::atomic<bool> g_virtual_pad_present;  // the game finds a pad even with no controller connected
