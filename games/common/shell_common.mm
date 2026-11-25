@@ -347,11 +347,14 @@ bool poll_gamepad() {
     // The camera drag: the finger's movement since the last poll, held as the right stick while the
     // finger keeps moving. A one-frame pulse only twitches the camera a pixel: the game smooths its
     // camera, so it needs a sustained deflection to turn at all. The held stick is refreshed from
-    // the fresh drag every poll, and when the finger stops or lifts it decays to zero within a
-    // couple of frames, so the camera still stops at once. The drag is points since the last poll,
-    // so it is divided by the time since the last poll: the stick is the finger's speed in points
-    // a second, not points a frame, so the camera turns the same at 60 and 120 Hz. Sub-point
-    // jitter is ignored.
+    // the fresh drag every poll. Between touch events it holds steady: a poll that merely landed
+    // between 60 Hz touch events must not cut it in half, or the stick oscillates full/half and
+    // the camera stutters. Only once no fresh drag has arrived for a real 25 ms has the finger
+    // actually stopped, and then it decays smoothly in real time (halving every 30 ms), so the
+    // camera still stops promptly without lurching after a frame hitch. The drag is points since
+    // the last poll, so it is divided by the time since the last poll: the stick is the finger's
+    // speed in points a second, not points a frame, so the camera turns the same at 60 and 120 Hz.
+    // Sub-threshold moves accumulate in the touchpad until they reach 0.5 pt, so slow drags register.
     const float drag_dx = g_virtual_camera_dx.exchange(0), drag_dy = g_virtual_camera_dy.exchange(0);
     static auto last_poll = std::chrono::steady_clock::now();
     const auto now_poll = std::chrono::steady_clock::now();
@@ -359,12 +362,15 @@ bool poll_gamepad() {
     last_poll = now_poll;
     dt = std::clamp(dt, 1.0f / 240.0f, 0.25f);
     static float drag_stick_x = 0.0f, drag_stick_y = 0.0f;
+    static auto last_drag_time = now_poll;
     if (drag_dx != 0.0f || drag_dy != 0.0f) {
         drag_stick_x = std::clamp((drag_dx / dt) / kCameraDragPointsPerSecondForFullStick, -1.0f, 1.0f);
         drag_stick_y = std::clamp((drag_dy / dt) / kCameraDragPointsPerSecondForFullStick, -1.0f, 1.0f);
-    } else {
-        drag_stick_x *= 0.5f;
-        drag_stick_y *= 0.5f;
+        last_drag_time = now_poll;
+    } else if (std::chrono::duration<float>(now_poll - last_drag_time).count() > 0.025f) {
+        const float decay = std::pow(0.5f, dt / 0.03f);
+        drag_stick_x *= decay;
+        drag_stick_y *= decay;
         if (std::fabs(drag_stick_x) < 0.01f) drag_stick_x = 0.0f;
         if (std::fabs(drag_stick_y) < 0.01f) drag_stick_y = 0.0f;
     }

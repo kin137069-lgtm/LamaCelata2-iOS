@@ -47,8 +47,9 @@ extern std::atomic<float> g_virtual_axis[6];
 // poll, +x right, +y up (the right stick's own signs). Unlike the sustained VRightX/VRightY stick,
 // this is a delta: poll_gamepad() takes it once per frame and holds it as the right stick for as
 // long as the finger keeps moving, because the game smooths the camera and a one-frame pulse only
-// twitches it a pixel. When the finger stops or lifts, the held stick decays to zero within a
-// couple of frames, so the camera still stops at once. Add to it from the touch thread; the poll
+// twitches it a pixel. Between touch events the held stick stays steady, and once the finger has
+// really stopped (no fresh drag for 25 ms) it decays smoothly in real time, so the camera still
+// stops promptly without stuttering. Add to it from the touch thread; the poll
 // consumes it (exchange with 0).
 extern std::atomic<float> g_virtual_camera_dx;
 extern std::atomic<float> g_virtual_camera_dy;

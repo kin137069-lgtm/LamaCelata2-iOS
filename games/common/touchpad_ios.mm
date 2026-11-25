@@ -254,6 +254,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     UITouch* _rightTouch;
     CGPoint _rightOrigin;
     CGPoint _rightPrev;  // drag mode: where the finger was on the last move
+    CGPoint _rightPending;  // drag mode: sub-threshold drag not yet published, so slow drags are never lost
     CGPoint _rightVec;
     BOOL _cameraDrag;       // the camera is a drag-look, not the spring-centred stick
     float _cameraSensitivity;
@@ -791,6 +792,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     _rightTouch = nil;
     _rightVec = CGPointZero;
     _rightPrev = CGPointZero;
+    _rightPending = CGPointZero;
     shell::clear_camera_drag();  // no stale drag turns the camera when the pad comes back
     _leftTouch = nil;
     _locked = NO;
@@ -969,6 +971,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     _rightTouch = t;
     _rightOrigin = p;
     _rightPrev = p;
+    _rightPending = CGPointZero;
     _rightVec = CGPointZero;
     const CGFloat dot = 3 * [self unit];
     _camDot.bounds = CGRectMake(0, 0, dot, dot);
@@ -989,12 +992,18 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
         // stays at rest: publish() sends _rightVec, which is zero here.
         const CGFloat dx = p.x - _rightPrev.x, dy = -(p.y - _rightPrev.y);  // +y up, the stick's sign
         const CGFloat sx = dx * _cameraSensitivity, sy = (_cameraInvertY ? -dy : dy) * _cameraSensitivity;
-        if (hypot(sx, sy) >= 0.5) {
-            shell::add_camera_drag((float)sx, (float)sy);
+        // Slow drags move under 0.5 pt a touch event and were dropped outright, so a slow,
+        // careful correction did nothing at all: accumulate the sub-threshold drag and publish
+        // it once it reaches 0.5 pt, so no finger movement is ever lost.
+        _rightPending.x += sx;
+        _rightPending.y += sy;
+        if (hypot(_rightPending.x, _rightPending.y) >= 0.5) {
+            shell::add_camera_drag((float)_rightPending.x, (float)_rightPending.y);
             // Max-speed: the stick caps at a full push, so also drive the mouse-look, whose deltas
             // the game reads unbounded through MacGetMouseState. Same signs as the stick (+x right,
             // +y up), so it turns the same way, only faster.
-            shell::mouse_motion((float)(sx * kCameraMouseBoost), (float)(sy * kCameraMouseBoost), 0);
+            shell::mouse_motion((float)(_rightPending.x * kCameraMouseBoost), (float)(_rightPending.y * kCameraMouseBoost), 0);
+            _rightPending = CGPointZero;
         }
         const CGPoint prev = _rightPrev;
         _rightPrev = p;
@@ -1099,6 +1108,13 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
             // No more drag is added, so the camera stops: the next poll takes whatever drag the last
             // moves left behind exactly once, then reads none. Clearing it here would drop the tail
             // of the swipe.
+            // Flush whatever sub-threshold drag is still pending, so the tail of a slow swipe
+            // is not lost when the finger lifts.
+            if (_rightPending.x != 0 || _rightPending.y != 0) {
+                shell::add_camera_drag((float)_rightPending.x, (float)_rightPending.y);
+                shell::mouse_motion((float)(_rightPending.x * kCameraMouseBoost), (float)(_rightPending.y * kCameraMouseBoost), 0);
+                _rightPending = CGPointZero;
+            }
             _camDot.hidden = _camTrail.hidden = YES;
         }
         for (TPControl* c in _controls)
@@ -1174,6 +1190,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     // A finger already down keeps its place: the stick measures from here, the drag from its next move.
     _rightOrigin = _rightPrev;
     _rightVec = CGPointZero;
+    _rightPending = CGPointZero;
     [self syncDrawer];
 }
 
