@@ -462,6 +462,10 @@ struct LauncherView: View {
     @AppStorage("touchpad.haptics") private var padHaptics = true
     @AppStorage("touchpad.toggleRT") private var padToggleRT = true
     @AppStorage("touchpad.trail") private var padTrail = true
+    // The camera's drag-look: the same user defaults touchpad_ios.mm reads.
+    @AppStorage("touchpad.cameraMode") private var padCameraMode = "drag"
+    @AppStorage("touchpad.cameraSensitivity") private var padCameraSensitivity = 1.0
+    @AppStorage("touchpad.cameraInvertY") private var padCameraInvertY = false
     // The reset button: 0 as usual, 1 asking to be tapped again (for three seconds), 2 "done" (for two).
     @State private var padResetStage = 0
     @State private var padResetToken = 0
@@ -580,6 +584,15 @@ struct LauncherView: View {
                 Toggle("Haptic feedback", isOn: $padHaptics)
                 Toggle("RT toggles on tap (sprint)", isOn: $padToggleRT)
                 Toggle("Camera trail (line and dot)", isOn: $padTrail)
+                Picker("Camera", selection: $padCameraMode) {
+                    Text("Drag to look").tag("drag")
+                    Text("Right stick").tag("stick")
+                }
+                VStack(alignment: .leading) {
+                    Text("Camera sensitivity")
+                    Slider(value: $padCameraSensitivity, in: 0.25...3.0)
+                }
+                Toggle("Invert camera up/down", isOn: $padCameraInvertY)
                 // A bordered button on purpose: the rows here have their own background (listRowBackground),
                 // which takes away the list's own highlight, so a plain row button showed nothing when tapped.
                 Button(action: padResetTapped) {
@@ -592,7 +605,7 @@ struct LauncherView: View {
         } header: {
             Text("On-screen controls")
         } footer: {
-            Text("Automatic hides them while a controller is connected. The empty left and right sides of the screen are the sticks. In the game, tap the three dots at the top for Edit, Mouse, extra buttons and Reset layout.")
+            Text("Automatic hides them while a controller is connected. The empty left side of the screen is the movement stick; drag on the empty right side to look around. In the game, tap the three dots at the top for Edit, Mouse, extra buttons and Reset layout.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -868,6 +881,13 @@ struct LauncherView: View {
                 rows.append(phoneToggle("Haptic feedback", $padHaptics))
                 rows.append(phoneToggle("RT toggles on tap (sprint)", $padToggleRT))
                 rows.append(phoneToggle("Camera trail (line and dot)", $padTrail))
+                rows.append(AnyView(PhoneRow("Camera") {
+                    PhoneSegments(options: [("Drag to look", "drag"), ("Right stick", "stick")], selection: $padCameraMode)
+                }))
+                rows.append(AnyView(PhoneRow("Camera sensitivity") {
+                    Slider(value: $padCameraSensitivity, in: 0.25...3.0).tint(PhoneStyle.accent).frame(width: 190)
+                }))
+                rows.append(phoneToggle("Invert camera up/down", $padCameraInvertY))
                 rows.append(AnyView(PhoneFreeRow {
                     Spacer(minLength: 0)
                     Button(action: padResetTapped) {
@@ -921,7 +941,7 @@ struct LauncherView: View {
         case "Display":
             return displayFooter + colorFilterNote
         case "Touch controls":
-            return "Automatic hides them while a controller is connected. The empty left and right sides of the screen are the sticks. In the game, tap the three dots at the top for Edit, Mouse, extra buttons and Reset layout."
+            return "Automatic hides them while a controller is connected. The empty left side of the screen is the movement stick; drag on the empty right side to look around. In the game, tap the three dots at the top for Edit, Mouse, extra buttons and Reset layout."
         case "Graphics":
             return graphicsFooter
         case "Language":

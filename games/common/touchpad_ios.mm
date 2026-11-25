@@ -4,8 +4,11 @@
 //  - Left side, wherever there is no button: the left stick. It appears under the thumb (or, with
 //    "Fixed left stick" on, stays in one place). Three quick taps lock a run: the stick stays pushed
 //    forward until the next three taps.
-//  - Right side, wherever there is no button: the right stick (the camera). It is drawn as a line and
-//    a dot, which the menu can hide.
+//  - Right side, wherever there is no button: the camera, by touch-drag. Dragging moves the camera by
+//    the finger's movement (a swipe looks, holding still looks nowhere), not by how far the finger sits
+//    from where it went down; the old spring-centred right stick is still there as "Camera: stick" in
+//    the menu and the launcher. It is drawn as a dot under the finger, with a short line showing the
+//    last drag (in stick mode, a line from where the finger went down, as before).
 //  - Six buttons in the bottom-right: X and A along the bottom, LT Y B RT in a row above them. The very corner
 //    is left empty, because the game's minimap is there. RT (the small one at the far right) toggles (sprint)
 //    unless the launcher says otherwise.
@@ -45,6 +48,11 @@ NSString* const kHaptics = @"touchpad.haptics";  // a tap on a button
 NSString* const kToggleRT = @"touchpad.toggleRT";  // RT (sprint) stays down after a tap, until the next tap
 NSString* const kFixed = @"touchpad.fixedStick";   // the left stick stays in one place instead of under the thumb
 NSString* const kTrail = @"touchpad.trail";        // the line and dot that follow the finger on the camera side
+NSString* const kCameraMode = @"touchpad.cameraMode";  // "drag" (the finger's movement looks) or "stick" (the old
+                                                        // spring-centred right stick: how far the finger sits
+                                                        // from where it went down, held, keeps turning)
+NSString* const kCameraSensitivity = @"touchpad.cameraSensitivity";  // drag look speed, 0.25 ... 3, 1 is normal
+NSString* const kCameraInvertY = @"touchpad.cameraInvertY";  // dragging up looks down, and the stick's Y flips too
 // {control: {x, y (centre, fractions of the screen), s (its size), p (pinned: an optional button put on the screen)}}
 NSString* const kLayout = @"touchpad.layout";
 // Which default layout the saved settings were made for. When it is older than kLayoutVersion the saved layout, size
@@ -235,12 +243,17 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
 @implementation ScimitarTouchPad {
     NSArray<TPControl*>* _controls;
     TPControl* _lstick;
-    // the camera: a line from where the finger went down to a dot under it
+    // the camera: a dot under the finger, and a line showing the drag (drag mode) or from where the
+    // finger went down (stick mode)
     UIView* _camTrail;
     UIView* _camDot;
     UITouch* _rightTouch;
     CGPoint _rightOrigin;
+    CGPoint _rightPrev;  // drag mode: where the finger was on the last move
     CGPoint _rightVec;
+    BOOL _cameraDrag;       // the camera is a drag-look, not the spring-centred stick
+    float _cameraSensitivity;
+    BOOL _cameraInvertY;
     // the left stick
     UITouch* _leftTouch;
     CGPoint _leftBegin;
@@ -258,7 +271,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     CGPoint _dragOffset;
     // the menu (the three dots)
     UIView* _drawer;
-    UIButton *_mouseButton, *_fixedButton, *_trailButton, *_resetButton;
+    UIButton *_mouseButton, *_fixedButton, *_trailButton, *_resetButton, *_cameraButton, *_invertButton;
     UIButton* _panelReset;  // the editor's Reset: only for the selected button
     NSArray<UIButton*>* _pinButtons;
     BOOL _resetArmed;
@@ -281,6 +294,9 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     _toggleRT = pref(kToggleRT, 1) != 0;
     _fixed = pref(kFixed, 0) != 0;
     _trail = pref(kTrail, 1) != 0;
+    _cameraDrag = ![[NSUserDefaults.standardUserDefaults stringForKey:kCameraMode] isEqualToString:@"stick"];
+    _cameraSensitivity = clamp(pref(kCameraSensitivity, 1), 0.25f, 3.0f);
+    _cameraInvertY = pref(kCameraInvertY, 0) != 0;
     _taps = [NSMutableArray array];
     _haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
 
@@ -459,19 +475,24 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     [_fixedButton addTarget:self action:@selector(fixedTapped) forControlEvents:UIControlEventTouchUpInside];
     _trailButton = [self menuButton:@"" size:12 tag:-1];
     [_trailButton addTarget:self action:@selector(trailTapped) forControlEvents:UIControlEventTouchUpInside];
+    _cameraButton = [self menuButton:@"" size:12 tag:-1];
+    [_cameraButton addTarget:self action:@selector(cameraTapped) forControlEvents:UIControlEventTouchUpInside];
+    _invertButton = [self menuButton:@"" size:12 tag:-1];
+    [_invertButton addTarget:self action:@selector(invertTapped) forControlEvents:UIControlEventTouchUpInside];
     _resetButton = [self menuButton:@"" size:12 tag:-1];
     [_resetButton addTarget:self action:@selector(resetMenuTapped) forControlEvents:UIControlEventTouchUpInside];
     [self syncDrawer];
 
     // Two wide rows keep the menu short: Edit, Mouse and the two switches along the top; L3 R3 LB RB and
-    // Reset layout (which takes the room that is left) along the bottom.
+    // Reset layout (which takes the room that is left) along the bottom; the camera's own row under them.
     UIStackView* rowTop = [self rowOf:@[ edit, _mouseButton, _fixedButton, _trailButton ] spacing:8];
     NSMutableArray<UIView*>* bottom = [chips mutableCopy];
     [bottom addObject:_resetButton];
     for (UIView* chip in chips) [chip setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_resetButton setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView* rowBottom = [self rowOf:bottom spacing:8];
-    UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[ rowTop, rowBottom ]];
+    UIStackView* rowCamera = [self rowOf:@[ _cameraButton, _invertButton ] spacing:8];
+    UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[ rowTop, rowBottom, rowCamera ]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.alignment = UIStackViewAlignmentFill;
     stack.spacing = 6;
@@ -511,6 +532,8 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     style_button(_mouseButton, @"Mouse", 13, _mouseMode, nil, NO);
     style_button(_fixedButton, _fixed ? @"Fixed left stick: on" : @"Fixed left stick: off", 12, _fixed, nil, NO);
     style_button(_trailButton, _trail ? @"Camera trail: on" : @"Camera trail: off", 12, _trail, nil, NO);
+    style_button(_cameraButton, _cameraDrag ? @"Camera: drag" : @"Camera: stick", 12, _cameraDrag, nil, NO);
+    style_button(_invertButton, _cameraInvertY ? @"Invert Y: on" : @"Invert Y: off", 12, _cameraInvertY, nil, NO);
     style_button(_resetButton, _resetArmed ? @"Tap again to reset" : @"Reset layout", 12, _resetArmed, coral(), NO);
     for (UIButton* pin in _pinButtons) {
         const BOOL on = _controls[pin.tag].pinned;
@@ -757,6 +780,8 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     }
     _rightTouch = nil;
     _rightVec = CGPointZero;
+    _rightPrev = CGPointZero;
+    shell::clear_camera_drag();  // no stale drag turns the camera when the pad comes back
     _leftTouch = nil;
     _locked = NO;
     [_taps removeAllObjects];
@@ -933,6 +958,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
 - (void)beginRight:(UITouch*)t at:(CGPoint)p {
     _rightTouch = t;
     _rightOrigin = p;
+    _rightPrev = p;
     _rightVec = CGPointZero;
     const CGFloat dot = 3 * [self unit];
     _camDot.bounds = CGRectMake(0, 0, dot, dot);
@@ -946,9 +972,28 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
 }
 
 - (void)moveRight:(CGPoint)p {
+    if (_cameraDrag) {
+        // Native drag-look: the camera turns by how far the finger moved since the last move
+        // (curr - prev), not by where it sits. A still finger adds nothing, so the next poll reads
+        // no drag and the camera stops; lifting adds nothing either. The sustained right stick
+        // stays at rest: publish() sends _rightVec, which is zero here.
+        const CGFloat dx = p.x - _rightPrev.x, dy = -(p.y - _rightPrev.y);  // +y up, the stick's sign
+        const CGFloat sx = dx * _cameraSensitivity, sy = (_cameraInvertY ? -dy : dy) * _cameraSensitivity;
+        if (hypot(sx, sy) >= 0.5) shell::add_camera_drag((float)sx, (float)sy);
+        const CGPoint prev = _rightPrev;
+        _rightPrev = p;
+        _rightVec = CGPointZero;
+        // The trail is the last drag, a short line from where the finger was to where it is.
+        _camDot.center = p;
+        _camTrail.bounds = CGRectMake(0, 0, hypot(dx, dy), _camTrail.bounds.size.height);
+        _camTrail.layer.position = prev;
+        _camTrail.transform = CGAffineTransformMakeRotation(atan2(p.y - prev.y, dx));
+        return;
+    }
     const CGFloat r = self.bounds.size.width * 0.09;
     const CGFloat dx = p.x - _rightOrigin.x, dy = p.y - _rightOrigin.y;
     CGFloat x = dx / r, y = -dy / r;
+    if (_cameraInvertY) y = -y;
     const CGFloat len = hypot(x, y);
     if (len > 1) x /= len, y /= len;
     _rightVec = CGPointMake(x, y);
@@ -1034,6 +1079,10 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
         if (t == _rightTouch) {
             _rightTouch = nil;
             _rightVec = CGPointZero;
+            _rightPrev = CGPointZero;
+            // No more drag is added, so the camera stops: the next poll takes whatever drag the last
+            // moves left behind exactly once, then reads none. Clearing it here would drop the tail
+            // of the swipe.
             _camDot.hidden = _camTrail.hidden = YES;
         }
         for (TPControl* c in _controls)
@@ -1098,6 +1147,23 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     _trail = !_trail;
     [NSUserDefaults.standardUserDefaults setBool:_trail forKey:kTrail];
     if (!_trail) _camDot.hidden = _camTrail.hidden = YES;  // only the drawing: the camera works the same
+    [self syncDrawer];
+}
+
+// Drag-look or the old spring-centred stick, live (the launcher has the same choice, and the speed).
+- (void)cameraTapped {
+    _cameraDrag = !_cameraDrag;
+    [NSUserDefaults.standardUserDefaults setObject:_cameraDrag ? @"drag" : @"stick" forKey:kCameraMode];
+    shell::clear_camera_drag();
+    // A finger already down keeps its place: the stick measures from here, the drag from its next move.
+    _rightOrigin = _rightPrev;
+    _rightVec = CGPointZero;
+    [self syncDrawer];
+}
+
+- (void)invertTapped {
+    _cameraInvertY = !_cameraInvertY;
+    [NSUserDefaults.standardUserDefaults setBool:_cameraInvertY forKey:kCameraInvertY];
     [self syncDrawer];
 }
 

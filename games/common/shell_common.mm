@@ -47,6 +47,16 @@ std::atomic<uint64_t> g_frames{0};
 std::atomic<bool> g_keys_used{false};
 std::atomic<uint32_t> g_virtual_buttons{0};
 std::atomic<float> g_virtual_axis[6] = {};
+std::atomic<float> g_virtual_camera_dx{0};
+std::atomic<float> g_virtual_camera_dy{0};
+void add_camera_drag(float dx, float dy) {
+    g_virtual_camera_dx.fetch_add(dx);
+    g_virtual_camera_dy.fetch_add(dy);
+}
+void clear_camera_drag() {
+    g_virtual_camera_dx.store(0);
+    g_virtual_camera_dy.store(0);
+}
 std::atomic<bool> g_virtual_pad_present{false};
 const bool g_hidden = std::getenv("SCIMITAR_HIDDEN") != nullptr;
 const bool g_metal = scimitar::metal::requested();
@@ -334,6 +344,16 @@ bool poll_gamepad() {
     p.left_y = stronger(p.left_y, g_virtual_axis[VLeftY].load());
     p.right_x = stronger(p.right_x, g_virtual_axis[VRightX].load());
     p.right_y = stronger(p.right_y, g_virtual_axis[VRightY].load());
+    // The camera drag: the finger's movement since the last poll, as a one-frame right-stick pulse.
+    // Taken (and so cleared) every poll, so a still or lifted finger turns nothing on the next frame;
+    // a held finger that is not moving leaves no drag behind. Sub-point jitter is ignored.
+    const float drag_dx = g_virtual_camera_dx.exchange(0), drag_dy = g_virtual_camera_dy.exchange(0);
+    const auto drag_stick = [](float d) {
+        return std::fabs(d) < 0.5f ? 0.0f
+                                   : std::clamp(d / kCameraDragPointsPerFullStick, -1.0f, 1.0f);
+    };
+    p.right_x = stronger(p.right_x, drag_stick(drag_dx));
+    p.right_y = stronger(p.right_y, drag_stick(drag_dy));
     p.left_trigger = stronger(p.left_trigger, g_virtual_axis[VLeftTrigger].load());
     p.right_trigger = stronger(p.right_trigger, g_virtual_axis[VRightTrigger].load());
     for (; next < script.size() && script[next].frame <= now; next++) {

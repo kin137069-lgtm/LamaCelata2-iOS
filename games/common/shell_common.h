@@ -43,6 +43,18 @@ extern std::atomic<bool> g_keys_used;   // a key or mouse button went down since
 enum VirtualAxis { VLeftX, VLeftY, VRightX, VRightY, VLeftTrigger, VRightTrigger };
 extern std::atomic<uint32_t> g_virtual_buttons;
 extern std::atomic<float> g_virtual_axis[6];
+// The camera drag (iOS, touchpad_ios.mm): finger movement on the camera side, in points since the last
+// poll, +x right, +y up (the right stick's own signs). Unlike the sustained VRightX/VRightY stick,
+// this is a delta: poll_gamepad() takes it once per frame and turns it into a one-frame right-stick
+// pulse, so the camera turns only while the finger moves and stops the moment it stops or lifts.
+// Add to it from the touch thread; the poll consumes it (exchange with 0).
+extern std::atomic<float> g_virtual_camera_dx;
+extern std::atomic<float> g_virtual_camera_dy;
+// Points of drag in one frame that mean a fully pushed right stick (before sensitivity, which the
+// touchpad applies when it adds the drag).
+constexpr float kCameraDragPointsPerFullStick = 32.0f;
+void add_camera_drag(float dx, float dy);  // accumulate a drag delta (any thread)
+void clear_camera_drag();                  // drop any drag not yet polled (any thread)
 extern std::atomic<bool> g_virtual_pad_present;  // the game finds a pad even with no controller connected
 extern const bool g_hidden;             // SCIMITAR_HIDDEN
 extern const bool g_metal;              // the Metal renderer
