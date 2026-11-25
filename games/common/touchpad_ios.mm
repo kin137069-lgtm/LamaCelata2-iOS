@@ -92,7 +92,7 @@ float clamp(float v, float lo, float hi) { return std::min(std::max(v, lo), hi);
 
 enum Kind { kStick, kDPad, kRound };
 enum Special { kNone, kMenu };
-enum Icon { kNoIcon, kPause, kDots, kArrows };
+enum Icon { kNoIcon, kPause, kDots, kArrows, kFist, kEye, kHand, kRun, kBolt, kCamera, kTarget, kSword, kMap };
 enum Place { kFrac, kCorner };
 
 // Sizes are in "units": one unit is 1/100 of the screen's width (times the overall size setting).
@@ -120,19 +120,19 @@ const std::vector<Def>& defs() {
         {"lstick", kStick, "",       0,               -1,            kNone,  false, kFrac,   .198f, .713f, 16.5f,  0, kNoIcon, .75, .75, .75},
         {"dpad",   kDPad,  "",       0,               -1,            kNone,  false, kFrac,   .14f,  .296f, 8.0f,  0, kArrows, .75, .75, .75},
         // the brick: X A B along the bottom, LT Y RT in the gaps above
-        {"x",      kRound, "X",      B::X,            -1,            kNone,  false, kCorner, 27.6f,  8.0f,  8.6f, 46, kNoIcon, .51, .71, 1.0},
-        {"a",      kRound, "A",      B::A,            -1,            kNone,  false, kCorner, 17.8f,  8.0f,  9.6f, 50, kNoIcon, .49, .86, .55},
-        {"b",      kRound, "B",      B::B,            -1,            kNone,  false, kCorner, 12.9f, 16.6f,  8.6f, 46, kNoIcon, 1.0, .54, .50},
-        {"lt",     kRound, "LT",     0,               VLeftTrigger,  kNone,  false, kCorner, 32.5f, 16.6f,  8.6f, 34, kNoIcon, 1.0, 1.0, 1.0},
-        {"y",      kRound, "Y",      B::Y,            -1,            kNone,  false, kCorner, 22.7f, 16.6f,  8.6f, 46, kNoIcon, 1.0, .83, .48},
-        {"rt",     kRound, "RT",     0,               VRightTrigger, kNone,  false, kCorner,  4.2f, 17.1f,  7.6f, 34, kNoIcon, 1.0, 1.0, 1.0},
+        {"x",      kRound, "X",      B::X,            -1,            kNone,  false, kCorner, 27.6f,  8.0f,  8.6f, 46, kFist,   .51, .71, 1.0},
+        {"a",      kRound, "A",      B::A,            -1,            kNone,  false, kCorner, 17.8f,  8.0f,  9.6f, 50, kRun,    .49, .86, .55},
+        {"b",      kRound, "B",      B::B,            -1,            kNone,  false, kCorner, 12.9f, 16.6f,  8.6f, 46, kHand,   1.0, .54, .50},
+        {"lt",     kRound, "LT",     0,               VLeftTrigger,  kNone,  false, kCorner, 32.5f, 16.6f,  8.6f, 34, kCamera, 1.0, 1.0, 1.0},
+        {"y",      kRound, "Y",      B::Y,            -1,            kNone,  false, kCorner, 22.7f, 16.6f,  8.6f, 46, kEye,    1.0, .83, .48},
+        {"rt",     kRound, "RT",     0,               VRightTrigger, kNone,  false, kCorner,  4.2f, 17.1f,  7.6f, 34, kBolt,   1.0, 1.0, 1.0},
         // across the top
-        {"back",   kRound, "Select", B::Back,         -1,            kNone,  false, kFrac,   .444f, .095f, 6.5f, 22, kNoIcon, 1.0, 1.0, 1.0},
+        {"back",   kRound, "Select", B::Back,         -1,            kNone,  false, kFrac,   .444f, .095f, 6.5f, 22, kMap,    1.0, 1.0, 1.0},
         {"start",  kRound, "",       B::Start,        -1,            kNone,  false, kFrac,   .520f, .095f, 6.5f,  0, kPause,  1.0, 1.0, 1.0},
         {"menu",   kRound, "",       0,               -1,            kMenu,  false, kFrac,   .596f, .095f, 6.5f,  0, kDots,   1.0, 1.0, 1.0},
         // optional: pinned onto the screen from the menu
-        {"lb",     kRound, "LB",     B::LeftShoulder,  -1,           kNone,  true,  kFrac,   .09f,  .13f,  7.0f, 34, kNoIcon, 1.0, 1.0, 1.0},
-        {"rb",     kRound, "RB",     B::RightShoulder, -1,           kNone,  true,  kFrac,   .91f,  .13f,  7.0f, 34, kNoIcon, 1.0, 1.0, 1.0},
+        {"lb",     kRound, "LB",     B::LeftShoulder,  -1,           kNone,  true,  kFrac,   .09f,  .13f,  7.0f, 34, kTarget, 1.0, 1.0, 1.0},
+        {"rb",     kRound, "RB",     B::RightShoulder, -1,           kNone,  true,  kFrac,   .91f,  .13f,  7.0f, 34, kSword,  1.0, 1.0, 1.0},
         {"l3",     kRound, "L3",     B::LeftThumb,     -1,           kNone,  true,  kFrac,   .28f,  .64f,  5.5f, 36, kNoIcon, 1.0, 1.0, 1.0},
         {"r3",     kRound, "R3",     B::RightThumb,    -1,           kNone,  true,  kFrac,   .66f,  .40f,  5.5f, 36, kNoIcon, 1.0, 1.0, 1.0},
     };
@@ -164,7 +164,9 @@ bool physical_pad_present() {
     return false;
 }
 
-// The three drawn labels, from a 100 x 100 box scaled to the button's diameter.
+// The drawn icons, from a 100 x 100 box scaled to the button's diameter.
+// Filled silhouettes only: the shape layer fills them with the button's ink,
+// so every icon is one solid colour. y-down (0 is the top).
 UIBezierPath* icon_path(Icon icon, CGFloat s) {
     UIBezierPath* p = [UIBezierPath bezierPath];
     const CGFloat k = s / 100;
@@ -172,6 +174,42 @@ UIBezierPath* icon_path(Icon icon, CGFloat s) {
         [p moveToPoint:CGPointMake(ax * k, ay * k)];
         [p addLineToPoint:CGPointMake(bx * k, by * k)];
         [p addLineToPoint:CGPointMake(cx * k, cy * k)];
+        [p closePath];
+    };
+    // A filled rounded rect.
+    auto rr = [&](CGFloat x, CGFloat y, CGFloat w, CGFloat h, CGFloat r) {
+        [p appendPath:[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x * k, y * k, w * k, h * k) cornerRadius:r * k]];
+    };
+    // A filled circle. cw=YES draws it clockwise (a solid disc); cw=NO draws it
+    // counter-clockwise, which cuts a hole out of whatever it overlaps (non-zero fill).
+    auto disc = [&](CGFloat cx, CGFloat cy, CGFloat r, BOOL cw = YES) {
+        [p appendPath:[UIBezierPath bezierPathWithArcCenter:CGPointMake(cx * k, cy * k) radius:r * k startAngle:0 endAngle:2 * M_PI clockwise:cw]];
+    };
+    // A thick line from (x1,y1) to (x2,y2), width w, as a filled quad (flat ends).
+    auto seg = [&](CGFloat x1, CGFloat y1, CGFloat x2, CGFloat y2, CGFloat w) {
+        CGFloat dx = x2 - x1, dy = y2 - y1;
+        CGFloat len = hypot(dx, dy);
+        if (len < 0.01) return;
+        CGFloat nx = -dy / len, ny = dx / len, h = w / 2;
+        [p moveToPoint:CGPointMake((x1 + nx * h) * k, (y1 + ny * h) * k)];
+        [p addLineToPoint:CGPointMake((x2 + nx * h) * k, (y2 + ny * h) * k)];
+        [p addLineToPoint:CGPointMake((x2 - nx * h) * k, (y2 - ny * h) * k)];
+        [p addLineToPoint:CGPointMake((x1 - nx * h) * k, (y1 - ny * h) * k)];
+        [p closePath];
+    };
+    // An almond (eye) from x0 to x1, centred on ym; the top edge bulges to cTop and the
+    // bottom edge to cBot (a quadratic curve's midpoint is halfway to its control point).
+    // cw=YES draws it clockwise (a solid shape); cw=NO reverses it, cutting a hole.
+    auto almond = [&](CGFloat x0, CGFloat x1, CGFloat ym, CGFloat cTop, CGFloat cBot, BOOL cw) {
+        CGFloat cx = (x0 + x1) / 2;
+        [p moveToPoint:CGPointMake(x0 * k, ym * k)];
+        if (cw) {
+            [p addQuadCurveToPoint:CGPointMake(x1 * k, ym * k) controlPoint:CGPointMake(cx * k, cTop * k)];
+            [p addQuadCurveToPoint:CGPointMake(x0 * k, ym * k) controlPoint:CGPointMake(cx * k, cBot * k)];
+        } else {
+            [p addQuadCurveToPoint:CGPointMake(x1 * k, ym * k) controlPoint:CGPointMake(cx * k, cBot * k)];
+            [p addQuadCurveToPoint:CGPointMake(x0 * k, ym * k) controlPoint:CGPointMake(cx * k, cTop * k)];
+        }
         [p closePath];
     };
     switch (icon) {
@@ -188,6 +226,77 @@ UIBezierPath* icon_path(Icon icon, CGFloat s) {
             tri(50, 78, 58, 67, 42, 67);
             tri(22, 50, 33, 42, 33, 58);
             tri(78, 50, 67, 42, 67, 58);
+            break;
+        case kFist:
+            // Clenched fist, front view: palm block, four knuckle bumps on top, thumb on the side.
+            rr(22, 38, 56, 46, 10);
+            disc(30, 35, 8); disc(43, 35, 8); disc(56, 35, 8); disc(69, 35, 8);
+            rr(10, 58, 26, 12, 6);
+            break;
+        case kEye:
+            // An eye: almond ring (outer clockwise, inner counter-clockwise so it cuts a
+            // hole) with a solid pupil in the middle.
+            almond(12, 88, 50, 18, 82, YES);
+            almond(22, 78, 50, 30, 70, NO);
+            disc(50, 50, 9);
+            break;
+        case kHand:
+            // Open palm: palm block, four finger capsules on top, thumb on the side.
+            rr(30, 48, 40, 38, 9);
+            rr(31, 20, 9, 32, 4.5); rr(42, 14, 9, 38, 4.5); rr(53, 18, 9, 34, 4.5); rr(64, 26, 8, 26, 4);
+            rr(16, 56, 22, 11, 5.5);
+            break;
+        case kRun:
+            // Running figure, facing right: head, leaning torso, arms and legs in stride.
+            disc(64, 20, 9);
+            seg(60, 30, 48, 54, 12);
+            seg(58, 34, 74, 46, 9);
+            seg(58, 34, 42, 48, 9);
+            seg(48, 54, 68, 74, 11);
+            seg(48, 54, 28, 72, 11);
+            break;
+        case kBolt:
+            // Lightning bolt: a closed zigzag.
+            [p moveToPoint:CGPointMake(58 * k, 8 * k)];
+            [p addLineToPoint:CGPointMake(38 * k, 52 * k)];
+            [p addLineToPoint:CGPointMake(50 * k, 52 * k)];
+            [p addLineToPoint:CGPointMake(42 * k, 92 * k)];
+            [p addLineToPoint:CGPointMake(68 * k, 44 * k)];
+            [p addLineToPoint:CGPointMake(54 * k, 44 * k)];
+            [p closePath];
+            break;
+        case kCamera:
+            // Camera: body with a viewfinder bump on top; the lens is a counter-clockwise
+            // circle, so it cuts a hole (the lens glass) out of the body.
+            rr(16, 40, 68, 40, 8);
+            rr(38, 28, 24, 14, 4);
+            disc(50, 60, 11, NO);
+            break;
+        case kTarget:
+            // Crosshair: a centre dot with four short ticks around it.
+            disc(50, 50, 10);
+            rr(46, 14, 8, 16, 4); rr(46, 70, 8, 16, 4);
+            rr(14, 46, 16, 8, 4); rr(70, 46, 16, 8, 4);
+            break;
+        case kSword:
+            // Sword, diagonal (hilt lower-left, tip upper-right): tapered blade, crossguard, handle.
+            tri(35, 81, 80, 20, 25, 71);
+            seg(20, 67, 40, 85, 7);
+            seg(30, 76, 21, 86, 8);
+            break;
+        case kMap:
+            // Folded map: a rectangle with a zigzag top and bottom edge (the folds).
+            [p moveToPoint:CGPointMake(18 * k, 34 * k)];
+            [p addLineToPoint:CGPointMake(34 * k, 26 * k)];
+            [p addLineToPoint:CGPointMake(50 * k, 34 * k)];
+            [p addLineToPoint:CGPointMake(66 * k, 26 * k)];
+            [p addLineToPoint:CGPointMake(82 * k, 34 * k)];
+            [p addLineToPoint:CGPointMake(82 * k, 74 * k)];
+            [p addLineToPoint:CGPointMake(66 * k, 66 * k)];
+            [p addLineToPoint:CGPointMake(50 * k, 74 * k)];
+            [p addLineToPoint:CGPointMake(34 * k, 66 * k)];
+            [p addLineToPoint:CGPointMake(18 * k, 74 * k)];
+            [p closePath];
             break;
         default:
             break;
