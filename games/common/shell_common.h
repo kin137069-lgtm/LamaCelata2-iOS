@@ -52,11 +52,12 @@ extern std::atomic<float> g_virtual_axis[6];
 // consumes it (exchange with 0).
 extern std::atomic<float> g_virtual_camera_dx;
 extern std::atomic<float> g_virtual_camera_dy;
-// Points of drag in one frame that mean a fully pushed right stick (before sensitivity, which the
-// touchpad applies when it adds the drag). Calibrated to a finger: a slow drag moves about 1 point
-// in a frame, a comfortable swipe about 2, so 2 points a frame is a full push. Doubled from 4 at
-// the player's request (2026-11-25): the camera felt slow.
-constexpr float kCameraDragPointsPerFullStick = 2.0f;
+// Points of drag per second that mean a fully pushed right stick (before sensitivity, which the
+// touchpad applies when it adds the drag). Time-based, so the camera turns the same at 60 and
+// 120 Hz: a per-frame scale would halve the speed on a 120 Hz screen, where a frame holds half
+// the points. 120 points a second is a slow drag; a comfortable swipe is several times that.
+// (Was 2 points a frame, which is 120 a second at 60 Hz but only 60 a second's worth at 120 Hz.)
+constexpr float kCameraDragPointsPerSecondForFullStick = 120.0f;
 void add_camera_drag(float dx, float dy);  // accumulate a drag delta (any thread)
 void clear_camera_drag();                  // drop any drag not yet polled (any thread)
 extern std::atomic<bool> g_virtual_pad_present;  // the game finds a pad even with no controller connected

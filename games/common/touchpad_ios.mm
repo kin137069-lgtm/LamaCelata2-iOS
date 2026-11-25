@@ -757,6 +757,12 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
 // ---- showing and hiding ----
 
 - (void)updateVisibility {
+    // The launcher's settings are changed after this pad is made, so re-read the camera's
+    // settings here (this runs when the game starts): otherwise a sensitivity picked in the
+    // launcher would not take effect until the app is relaunched.
+    _cameraDrag = ![[NSUserDefaults.standardUserDefaults stringForKey:kCameraMode] isEqualToString:@"stick"];
+    _cameraSensitivity = clamp(pref(kCameraSensitivity, 1), 0.25f, 3.0f);
+    _cameraInvertY = pref(kCameraInvertY, 0) != 0;
     NSString* mode = mode_pref();
     const BOOL want = [mode isEqualToString:@"on"] || ([mode isEqualToString:@"auto"] && !physical_pad_present());
     if (want == !self.hidden) return;
