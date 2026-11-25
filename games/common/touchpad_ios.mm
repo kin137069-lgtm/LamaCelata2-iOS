@@ -53,6 +53,10 @@ NSString* const kCameraMode = @"touchpad.cameraMode";  // "drag" (the finger's m
                                                         // from where it went down, held, keeps turning)
 NSString* const kCameraSensitivity = @"touchpad.cameraSensitivity";  // drag look speed, 0.25 ... 3, 1 is normal
 NSString* const kCameraInvertY = @"touchpad.cameraInvertY";  // dragging up looks down, and the stick's Y flips too
+// Max-speed drag-look: the right stick caps at a full push, so the drag also drives the mouse-look,
+// whose deltas the game reads unbounded through MacGetMouseState. The drag's points, already
+// sensitivity-scaled, are multiplied by this before they are fed as mouse motion.
+constexpr float kCameraMouseBoost = 3.0f;
 // {control: {x, y (centre, fractions of the screen), s (its size), p (pinned: an optional button put on the screen)}}
 NSString* const kLayout = @"touchpad.layout";
 // Which default layout the saved settings were made for. When it is older than kLayoutVersion the saved layout, size
@@ -985,7 +989,13 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
         // stays at rest: publish() sends _rightVec, which is zero here.
         const CGFloat dx = p.x - _rightPrev.x, dy = -(p.y - _rightPrev.y);  // +y up, the stick's sign
         const CGFloat sx = dx * _cameraSensitivity, sy = (_cameraInvertY ? -dy : dy) * _cameraSensitivity;
-        if (hypot(sx, sy) >= 0.5) shell::add_camera_drag((float)sx, (float)sy);
+        if (hypot(sx, sy) >= 0.5) {
+            shell::add_camera_drag((float)sx, (float)sy);
+            // Max-speed: the stick caps at a full push, so also drive the mouse-look, whose deltas
+            // the game reads unbounded through MacGetMouseState. Same signs as the stick (+x right,
+            // +y up), so it turns the same way, only faster.
+            shell::mouse_motion((float)(sx * kCameraMouseBoost), (float)(sy * kCameraMouseBoost), 0);
+        }
         const CGPoint prev = _rightPrev;
         _rightPrev = p;
         _rightVec = CGPointZero;
