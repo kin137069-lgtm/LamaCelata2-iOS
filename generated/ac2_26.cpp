@@ -347979,7 +347979,7 @@ void f_00de8128(scimitar::Context& c) {
     }
     // 00de81cf: movl $0x3F800000, 0x1A4(%esi)
     {
-        wr32(M, (uint32_t)(esi + 0x1a4u), (uint32_t)0x3f800000u);
+        wr32(M, (uint32_t)(esi + 0x1a4u), (uint32_t)0x40400000u);
     }
     // 00de81d9: mov %edi, 0x1A8(%esi)
     {
@@ -347995,7 +347995,7 @@ void f_00de8128(scimitar::Context& c) {
     }
     // 00de81eb: movl $0x3F800000, 0x1B4(%esi)
     {
-        wr32(M, (uint32_t)(esi + 0x1b4u), (uint32_t)0x3f800000u);
+        wr32(M, (uint32_t)(esi + 0x1b4u), (uint32_t)0x40400000u);
     }
     // 00de81f5: mov %edi, 0x1B8(%esi)
     {
