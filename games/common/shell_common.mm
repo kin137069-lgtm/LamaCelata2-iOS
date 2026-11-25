@@ -344,16 +344,24 @@ bool poll_gamepad() {
     p.left_y = stronger(p.left_y, g_virtual_axis[VLeftY].load());
     p.right_x = stronger(p.right_x, g_virtual_axis[VRightX].load());
     p.right_y = stronger(p.right_y, g_virtual_axis[VRightY].load());
-    // The camera drag: the finger's movement since the last poll, as a one-frame right-stick pulse.
-    // Taken (and so cleared) every poll, so a still or lifted finger turns nothing on the next frame;
-    // a held finger that is not moving leaves no drag behind. Sub-point jitter is ignored.
+    // The camera drag: the finger's movement since the last poll, held as the right stick while the
+    // finger keeps moving. A one-frame pulse only twitches the camera a pixel: the game smooths its
+    // camera, so it needs a sustained deflection to turn at all. The held stick is refreshed from
+    // the fresh drag every poll, and when the finger stops or lifts it decays to zero within a
+    // couple of frames, so the camera still stops at once. Sub-point jitter is ignored.
     const float drag_dx = g_virtual_camera_dx.exchange(0), drag_dy = g_virtual_camera_dy.exchange(0);
-    const auto drag_stick = [](float d) {
-        return std::fabs(d) < 0.5f ? 0.0f
-                                   : std::clamp(d / kCameraDragPointsPerFullStick, -1.0f, 1.0f);
-    };
-    p.right_x = stronger(p.right_x, drag_stick(drag_dx));
-    p.right_y = stronger(p.right_y, drag_stick(drag_dy));
+    static float drag_stick_x = 0.0f, drag_stick_y = 0.0f;
+    if (drag_dx != 0.0f || drag_dy != 0.0f) {
+        drag_stick_x = std::clamp(drag_dx / kCameraDragPointsPerFullStick, -1.0f, 1.0f);
+        drag_stick_y = std::clamp(drag_dy / kCameraDragPointsPerFullStick, -1.0f, 1.0f);
+    } else {
+        drag_stick_x *= 0.5f;
+        drag_stick_y *= 0.5f;
+        if (std::fabs(drag_stick_x) < 0.01f) drag_stick_x = 0.0f;
+        if (std::fabs(drag_stick_y) < 0.01f) drag_stick_y = 0.0f;
+    }
+    p.right_x = stronger(p.right_x, drag_stick_x);
+    p.right_y = stronger(p.right_y, drag_stick_y);
     p.left_trigger = stronger(p.left_trigger, g_virtual_axis[VLeftTrigger].load());
     p.right_trigger = stronger(p.right_trigger, g_virtual_axis[VRightTrigger].load());
     for (; next < script.size() && script[next].frame <= now; next++) {

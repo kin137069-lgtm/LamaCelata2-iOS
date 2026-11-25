@@ -45,16 +45,18 @@ extern std::atomic<uint32_t> g_virtual_buttons;
 extern std::atomic<float> g_virtual_axis[6];
 // The camera drag (iOS, touchpad_ios.mm): finger movement on the camera side, in points since the last
 // poll, +x right, +y up (the right stick's own signs). Unlike the sustained VRightX/VRightY stick,
-// this is a delta: poll_gamepad() takes it once per frame and turns it into a one-frame right-stick
-// pulse, so the camera turns only while the finger moves and stops the moment it stops or lifts.
-// Add to it from the touch thread; the poll consumes it (exchange with 0).
+// this is a delta: poll_gamepad() takes it once per frame and holds it as the right stick for as
+// long as the finger keeps moving, because the game smooths the camera and a one-frame pulse only
+// twitches it a pixel. When the finger stops or lifts, the held stick decays to zero within a
+// couple of frames, so the camera still stops at once. Add to it from the touch thread; the poll
+// consumes it (exchange with 0).
 extern std::atomic<float> g_virtual_camera_dx;
 extern std::atomic<float> g_virtual_camera_dy;
 // Points of drag in one frame that mean a fully pushed right stick (before sensitivity, which the
-// touchpad applies when it adds the drag). Calibrated to a finger: a comfortable swipe moves about
-// 8 points in a frame at 60 fps, so 8 points a frame is a full push. 32 was a thumb's whole travel
-// in a frame, which made an ordinary drag barely move the camera at all.
-constexpr float kCameraDragPointsPerFullStick = 8.0f;
+// touchpad applies when it adds the drag). Calibrated to a finger: a slow drag moves about 2 points
+// in a frame, a comfortable swipe about 4, so 4 points a frame is a full push. 32 was a thumb's
+// whole travel in a frame, which made an ordinary drag barely move the camera at all.
+constexpr float kCameraDragPointsPerFullStick = 4.0f;
 void add_camera_drag(float dx, float dy);  // accumulate a drag delta (any thread)
 void clear_camera_drag();                  // drop any drag not yet polled (any thread)
 extern std::atomic<bool> g_virtual_pad_present;  // the game finds a pad even with no controller connected
