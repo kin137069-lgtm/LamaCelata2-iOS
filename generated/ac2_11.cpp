@@ -327418,7 +327418,7 @@ void f_00636550(scimitar::Context& c) {
     }
     // 0063657e: movl $0x3F449BA6, 0x30(%edi)
     {
-        wr32(M, (uint32_t)(edi + 0x30u), (uint32_t)0x3f449ba6u);
+        wr32(M, (uint32_t)(edi + 0x30u), (uint32_t)0x401374bcu);
     }
     // 00636585: movl $0x00, 0x04(%esp)
     {
@@ -328001,7 +328001,7 @@ L_0063667f:
     }
     // 00636876: movl $0x3F449BA6, 0x240(%edi)
     {
-        wr32(M, (uint32_t)(edi + 0x240u), (uint32_t)0x3f449ba6u);
+        wr32(M, (uint32_t)(edi + 0x240u), (uint32_t)0x401374bcu);
     }
     // 00636880: movb $0x00, 0x210(%edi)
     {
