@@ -365,8 +365,10 @@ bool poll_gamepad() {
         else apply_control(p, held[i++].control);
     scimitar::hid_gamepad_state(p);
     const auto far = [](float v) { return std::fabs(v) > 0.5f; };
+    // Any drag at all counts as using the pad, even a slow one whose one-frame pulse is under half:
+    // otherwise the game can sit on the keyboard profile and ignore the drag entirely.
     return p.buttons || far(p.left_x) || far(p.left_y) || far(p.right_x) || far(p.right_y) || far(p.left_trigger) ||
-           far(p.right_trigger);
+           far(p.right_trigger) || drag_dx != 0.0f || drag_dy != 0.0f;
 }
 
 // The game reads only its selected input (PadProxyMac: keyboard and mouse
