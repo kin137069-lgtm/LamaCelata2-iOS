@@ -466,6 +466,7 @@ struct LauncherView: View {
     @AppStorage("touchpad.cameraMode") private var padCameraMode = "drag"
     @AppStorage("touchpad.cameraSensitivity") private var padCameraSensitivity = 1.0
     @AppStorage("touchpad.cameraInvertY") private var padCameraInvertY = false
+    @AppStorage("touchpad.dragMode") private var padDragMode = "follow"
     // The reset button: 0 as usual, 1 asking to be tapped again (for three seconds), 2 "done" (for two).
     @State private var padResetStage = 0
     @State private var padResetToken = 0
@@ -587,6 +588,12 @@ struct LauncherView: View {
                 Picker("Camera", selection: $padCameraMode) {
                     Text("Drag to look").tag("drag")
                     Text("Right stick").tag("stick")
+                }
+                if padCameraMode == "drag" {
+                    Picker("Drag mode", selection: $padDragMode) {
+                        Text("Follow finger").tag("follow")
+                        Text("Hold to turn").tag("hold")
+                    }
                 }
                 VStack(alignment: .leading) {
                     Text("Camera sensitivity")
@@ -884,6 +891,11 @@ struct LauncherView: View {
                 rows.append(AnyView(PhoneRow("Camera") {
                     PhoneSegments(options: [("Drag to look", "drag"), ("Right stick", "stick")], selection: $padCameraMode)
                 }))
+                if padCameraMode == "drag" {
+                    rows.append(AnyView(PhoneRow("Drag mode") {
+                        PhoneSegments(options: [("Follow finger", "follow"), ("Hold to turn", "hold")], selection: $padDragMode)
+                    }))
+                }
                 rows.append(AnyView(PhoneRow("Camera sensitivity") {
                     Slider(value: $padCameraSensitivity, in: 0.25...3.0).tint(PhoneStyle.accent).frame(width: 190)
                 }))

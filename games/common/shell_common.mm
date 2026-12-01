@@ -47,15 +47,15 @@ std::atomic<uint64_t> g_frames{0};
 std::atomic<bool> g_keys_used{false};
 std::atomic<uint32_t> g_virtual_buttons{0};
 std::atomic<float> g_virtual_axis[6] = {};
-std::atomic<float> g_virtual_camera_dx{0};
-std::atomic<float> g_virtual_camera_dy{0};
-void add_camera_drag(float dx, float dy) {
-    g_virtual_camera_dx.fetch_add(dx);
-    g_virtual_camera_dy.fetch_add(dy);
+std::atomic<float> g_virtual_camera_hold_x{0};
+std::atomic<float> g_virtual_camera_hold_y{0};
+void set_camera_hold(float x, float y) {
+    g_virtual_camera_hold_x.store(x);
+    g_virtual_camera_hold_y.store(y);
 }
-void clear_camera_drag() {
-    g_virtual_camera_dx.store(0);
-    g_virtual_camera_dy.store(0);
+void clear_camera_hold() {
+    g_virtual_camera_hold_x.store(0);
+    g_virtual_camera_hold_y.store(0);
 }
 std::atomic<bool> g_virtual_pad_present{false};
 const bool g_hidden = std::getenv("SCIMITAR_HIDDEN") != nullptr;
@@ -344,36 +344,13 @@ bool poll_gamepad() {
     p.left_y = stronger(p.left_y, g_virtual_axis[VLeftY].load());
     p.right_x = stronger(p.right_x, g_virtual_axis[VRightX].load());
     p.right_y = stronger(p.right_y, g_virtual_axis[VRightY].load());
-    // The camera drag: the finger's movement since the last poll, held as the right stick while the
-    // finger keeps moving. A one-frame pulse only twitches the camera a pixel: the game smooths its
-    // camera, so it needs a sustained deflection to turn at all. The held stick is refreshed from
-    // the fresh drag every poll. Between touch events it holds steady: a poll that merely landed
-    // between 60 Hz touch events must not cut it in half, or the stick oscillates full/half and
-    // the camera stutters. Only once no fresh drag has arrived for a real 25 ms has the finger
-    // actually stopped, and then it decays smoothly in real time (halving every 30 ms), so the
-    // camera still stops promptly without lurching after a frame hitch. The drag is points since
-    // the last poll, so it is divided by the time since the last poll: the stick is the finger's
-    // speed in points a second, not points a frame, so the camera turns the same at 60 and 120 Hz.
-    // Sub-threshold moves accumulate in the touchpad until they reach 0.5 pt, so slow drags register.
-    const float drag_dx = g_virtual_camera_dx.exchange(0), drag_dy = g_virtual_camera_dy.exchange(0);
-    static auto last_poll = std::chrono::steady_clock::now();
-    const auto now_poll = std::chrono::steady_clock::now();
-    float dt = std::chrono::duration<float>(now_poll - last_poll).count();
-    last_poll = now_poll;
-    dt = std::clamp(dt, 1.0f / 240.0f, 0.25f);
-    static float drag_stick_x = 0.0f, drag_stick_y = 0.0f;
-    static auto last_drag_time = now_poll;
-    if (drag_dx != 0.0f || drag_dy != 0.0f) {
-        drag_stick_x = std::clamp((drag_dx / dt) / kCameraDragPointsPerSecondForFullStick, -1.0f, 1.0f);
-        drag_stick_y = std::clamp((drag_dy / dt) / kCameraDragPointsPerSecondForFullStick, -1.0f, 1.0f);
-        last_drag_time = now_poll;
-    } else if (std::chrono::duration<float>(now_poll - last_drag_time).count() > 0.025f) {
-        const float decay = std::pow(0.5f, dt / 0.03f);
-        drag_stick_x *= decay;
-        drag_stick_y *= decay;
-        if (std::fabs(drag_stick_x) < 0.01f) drag_stick_x = 0.0f;
-        if (std::fabs(drag_stick_y) < 0.01f) drag_stick_y = 0.0f;
-    }
+    // The camera drag in "Hold to turn" mode: the held deflection, read fresh each frame. No clock,
+    // no decay: the touchpad writes the deflection on every move and zeroes it on lift, so the
+    // camera turns while the finger is held displaced and stops when it lifts. In "Follow finger"
+    // mode nothing writes the hold, so this stays zero and the drag turns the camera through the
+    // mouse-look instead.
+    const float drag_stick_x = g_virtual_camera_hold_x.load();
+    const float drag_stick_y = g_virtual_camera_hold_y.load();
     p.right_x = stronger(p.right_x, drag_stick_x);
     p.right_y = stronger(p.right_y, drag_stick_y);
     p.left_trigger = stronger(p.left_trigger, g_virtual_axis[VLeftTrigger].load());
@@ -387,10 +364,12 @@ bool poll_gamepad() {
         else apply_control(p, held[i++].control);
     scimitar::hid_gamepad_state(p);
     const auto far = [](float v) { return std::fabs(v) > 0.5f; };
-    // Any drag at all counts as using the pad, even a slow one whose one-frame pulse is under half:
-    // otherwise the game can sit on the keyboard profile and ignore the drag entirely.
+    // A held drag deflection counts as using the pad even when it is under half: the stick is
+    // ignored in the keyboard profile, so without this the game can sit on it and a gentle
+    // hold-to-turn drag does nothing. In "Follow finger" mode the hold is always zero, so the
+    // drag never forces a profile switch — the mouse-look works in either profile.
     return p.buttons || far(p.left_x) || far(p.left_y) || far(p.right_x) || far(p.right_y) || far(p.left_trigger) ||
-           far(p.right_trigger) || drag_dx != 0.0f || drag_dy != 0.0f;
+           far(p.right_trigger) || drag_stick_x != 0.0f || drag_stick_y != 0.0f;
 }
 
 // The game reads only its selected input (PadProxyMac: keyboard and mouse

@@ -53,6 +53,10 @@ NSString* const kCameraMode = @"touchpad.cameraMode";  // "drag" (the finger's m
                                                         // from where it went down, held, keeps turning)
 NSString* const kCameraSensitivity = @"touchpad.cameraSensitivity";  // drag look speed, 0.25 ... 3, 1 is normal
 NSString* const kCameraInvertY = @"touchpad.cameraInvertY";  // dragging up looks down, and the stick's Y flips too
+NSString* const kDragMode = @"touchpad.dragMode";  // "follow" (the camera turns exactly as far as the finger
+                                                    // moves, and stops dead when it stops) or "hold" (the finger's
+                                                    // displacement from where it went down holds the right stick,
+                                                    // so the camera keeps turning while it is held displaced)
 // Max-speed drag-look: the right stick caps at a full push, so the drag also drives the mouse-look,
 // whose deltas the game reads unbounded through MacGetMouseState. The drag's points, already
 // sensitivity-scaled, are multiplied by this before they are fed as mouse motion.
@@ -1207,11 +1211,12 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     UITouch* _rightTouch;
     CGPoint _rightOrigin;
     CGPoint _rightPrev;  // drag mode: where the finger was on the last move
-    CGPoint _rightPending;  // drag mode: sub-threshold drag not yet published, so slow drags are never lost
     CGPoint _rightVec;
     BOOL _cameraDrag;       // the camera is a drag-look, not the spring-centred stick
     float _cameraSensitivity;
     BOOL _cameraInvertY;
+    BOOL _dragModeHold;     // drag mode: "hold" (the displacement holds the stick) instead of "follow"
+                            // (the camera turns exactly as far as the finger moves)
     // the left stick
     UITouch* _leftTouch;
     CGPoint _leftBegin;
@@ -1229,7 +1234,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     CGPoint _dragOffset;
     // the menu (the three dots)
     UIView* _drawer;
-    UIButton *_mouseButton, *_fixedButton, *_trailButton, *_resetButton, *_cameraButton, *_invertButton;
+    UIButton *_mouseButton, *_fixedButton, *_trailButton, *_resetButton, *_cameraButton, *_dragModeButton, *_invertButton;
     UIButton* _panelReset;  // the editor's Reset: only for the selected button
     NSArray<UIButton*>* _pinButtons;
     BOOL _resetArmed;
@@ -1255,6 +1260,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     _cameraDrag = ![[NSUserDefaults.standardUserDefaults stringForKey:kCameraMode] isEqualToString:@"stick"];
     _cameraSensitivity = clamp(pref(kCameraSensitivity, 1), 0.25f, 3.0f);
     _cameraInvertY = pref(kCameraInvertY, 0) != 0;
+    _dragModeHold = [[NSUserDefaults.standardUserDefaults stringForKey:kDragMode] isEqualToString:@"hold"];
     _taps = [NSMutableArray array];
     _haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
 
@@ -1435,6 +1441,8 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     [_trailButton addTarget:self action:@selector(trailTapped) forControlEvents:UIControlEventTouchUpInside];
     _cameraButton = [self menuButton:@"" size:12 tag:-1];
     [_cameraButton addTarget:self action:@selector(cameraTapped) forControlEvents:UIControlEventTouchUpInside];
+    _dragModeButton = [self menuButton:@"" size:12 tag:-1];
+    [_dragModeButton addTarget:self action:@selector(dragModeTapped) forControlEvents:UIControlEventTouchUpInside];
     _invertButton = [self menuButton:@"" size:12 tag:-1];
     [_invertButton addTarget:self action:@selector(invertTapped) forControlEvents:UIControlEventTouchUpInside];
     _resetButton = [self menuButton:@"" size:12 tag:-1];
@@ -1449,7 +1457,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     for (UIView* chip in chips) [chip setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_resetButton setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView* rowBottom = [self rowOf:bottom spacing:8];
-    UIStackView* rowCamera = [self rowOf:@[ _cameraButton, _invertButton ] spacing:8];
+    UIStackView* rowCamera = [self rowOf:@[ _cameraButton, _dragModeButton, _invertButton ] spacing:8];
     UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[ rowTop, rowBottom, rowCamera ]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.alignment = UIStackViewAlignmentFill;
@@ -1491,6 +1499,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     style_button(_fixedButton, _fixed ? @"Fixed left stick: on" : @"Fixed left stick: off", 12, _fixed, nil, NO);
     style_button(_trailButton, _trail ? @"Camera trail: on" : @"Camera trail: off", 12, _trail, nil, NO);
     style_button(_cameraButton, _cameraDrag ? @"Camera: drag" : @"Camera: stick", 12, _cameraDrag, nil, NO);
+    style_button(_dragModeButton, _dragModeHold ? @"Hold to turn" : @"Follow finger", 12, _dragModeHold, nil, NO);
     style_button(_invertButton, _cameraInvertY ? @"Invert Y: on" : @"Invert Y: off", 12, _cameraInvertY, nil, NO);
     style_button(_resetButton, _resetArmed ? @"Tap again to reset" : @"Reset layout", 12, _resetArmed, coral(), NO);
     for (UIButton* pin in _pinButtons) {
@@ -1721,6 +1730,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     _cameraDrag = ![[NSUserDefaults.standardUserDefaults stringForKey:kCameraMode] isEqualToString:@"stick"];
     _cameraSensitivity = clamp(pref(kCameraSensitivity, 1), 0.25f, 3.0f);
     _cameraInvertY = pref(kCameraInvertY, 0) != 0;
+    _dragModeHold = [[NSUserDefaults.standardUserDefaults stringForKey:kDragMode] isEqualToString:@"hold"];
     NSString* mode = mode_pref();
     const BOOL want = [mode isEqualToString:@"on"] || ([mode isEqualToString:@"auto"] && !physical_pad_present());
     if (want == !self.hidden) return;
@@ -1745,8 +1755,7 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     _rightTouch = nil;
     _rightVec = CGPointZero;
     _rightPrev = CGPointZero;
-    _rightPending = CGPointZero;
-    shell::clear_camera_drag();  // no stale drag turns the camera when the pad comes back
+    shell::clear_camera_hold();  // no stale hold deflection turns the camera when the pad comes back
     _leftTouch = nil;
     _locked = NO;
     [_taps removeAllObjects];
@@ -1924,7 +1933,6 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
     _rightTouch = t;
     _rightOrigin = p;
     _rightPrev = p;
-    _rightPending = CGPointZero;
     _rightVec = CGPointZero;
     const CGFloat dot = 3 * [self unit];
     _camDot.bounds = CGRectMake(0, 0, dot, dot);
@@ -1939,24 +1947,26 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
 
 - (void)moveRight:(CGPoint)p {
     if (_cameraDrag) {
-        // Native drag-look: the camera turns by how far the finger moved since the last move
-        // (curr - prev), not by where it sits. A still finger adds nothing, so the next poll reads
-        // no drag and the camera stops; lifting adds nothing either. The sustained right stick
-        // stays at rest: publish() sends _rightVec, which is zero here.
+        // Two drag modes (the "Drag mode" switch in the menu and the launcher):
+        // "Follow finger" (the default): the camera turns exactly as far as the finger moves.
+        // Every move's delta goes straight to the mouse-look, with no gate and no accumulation,
+        // so a slow, careful correction registers and a still finger adds nothing: the next
+        // MacGetMouseState reads no motion and the camera stops dead. Lifting adds nothing
+        // either, so the view stays where the finger left it.
+        // "Hold to turn": the finger's displacement from where it went down holds the right
+        // stick (full at 140 pt, sensitivity-scaled), so the camera keeps turning while the
+        // finger is held displaced and stops when it lifts. The mouse-look stays out of it in
+        // this mode, or the same finger movement would drive both and the speed double-counts.
+        // The sustained right stick stays at rest in both: publish() sends _rightVec, zero here.
         const CGFloat dx = p.x - _rightPrev.x, dy = -(p.y - _rightPrev.y);  // +y up, the stick's sign
-        const CGFloat sx = dx * _cameraSensitivity, sy = (_cameraInvertY ? -dy : dy) * _cameraSensitivity;
-        // Slow drags move under 0.5 pt a touch event and were dropped outright, so a slow,
-        // careful correction did nothing at all: accumulate the sub-threshold drag and publish
-        // it once it reaches 0.5 pt, so no finger movement is ever lost.
-        _rightPending.x += sx;
-        _rightPending.y += sy;
-        if (hypot(_rightPending.x, _rightPending.y) >= 0.5) {
-            shell::add_camera_drag((float)_rightPending.x, (float)_rightPending.y);
-            // Max-speed: the stick caps at a full push, so also drive the mouse-look, whose deltas
-            // the game reads unbounded through MacGetMouseState. Same signs as the stick (+x right,
-            // +y up), so it turns the same way, only faster.
-            shell::mouse_motion((float)(_rightPending.x * kCameraMouseBoost), (float)(_rightPending.y * kCameraMouseBoost), 0);
-            _rightPending = CGPointZero;
+        if (_dragModeHold) {
+            const CGFloat hx = (p.x - _rightOrigin.x) * _cameraSensitivity / shell::kCameraDragHoldFullTiltPoints;
+            CGFloat hy = -(p.y - _rightOrigin.y) * _cameraSensitivity / shell::kCameraDragHoldFullTiltPoints;
+            if (_cameraInvertY) hy = -hy;
+            shell::set_camera_hold(clamp(hx, -1.0f, 1.0f), clamp(hy, -1.0f, 1.0f));
+        } else {
+            const CGFloat sx = dx * _cameraSensitivity, sy = (_cameraInvertY ? -dy : dy) * _cameraSensitivity;
+            shell::mouse_motion((float)(sx * kCameraMouseBoost), (float)(sy * kCameraMouseBoost), 0);
         }
         const CGPoint prev = _rightPrev;
         _rightPrev = p;
@@ -2058,16 +2068,10 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
             _rightTouch = nil;
             _rightVec = CGPointZero;
             _rightPrev = CGPointZero;
-            // No more drag is added, so the camera stops: the next poll takes whatever drag the last
-            // moves left behind exactly once, then reads none. Clearing it here would drop the tail
-            // of the swipe.
-            // Flush whatever sub-threshold drag is still pending, so the tail of a slow swipe
-            // is not lost when the finger lifts.
-            if (_rightPending.x != 0 || _rightPending.y != 0) {
-                shell::add_camera_drag((float)_rightPending.x, (float)_rightPending.y);
-                shell::mouse_motion((float)(_rightPending.x * kCameraMouseBoost), (float)(_rightPending.y * kCameraMouseBoost), 0);
-                _rightPending = CGPointZero;
-            }
+            // Follow finger: every move already published its delta, so lifting adds nothing and the
+            // view stays where the finger left it. Hold to turn: zero the held deflection, so the
+            // camera stops turning the moment the finger lifts.
+            if (_dragModeHold) shell::clear_camera_hold();
             _camDot.hidden = _camTrail.hidden = YES;
         }
         for (TPControl* c in _controls)
@@ -2139,11 +2143,21 @@ void style_button(UIButton* b, NSString* title, CGFloat size, BOOL on, UIColor* 
 - (void)cameraTapped {
     _cameraDrag = !_cameraDrag;
     [NSUserDefaults.standardUserDefaults setObject:_cameraDrag ? @"drag" : @"stick" forKey:kCameraMode];
-    shell::clear_camera_drag();
+    shell::clear_camera_hold();
     // A finger already down keeps its place: the stick measures from here, the drag from its next move.
     _rightOrigin = _rightPrev;
     _rightVec = CGPointZero;
-    _rightPending = CGPointZero;
+    [self syncDrawer];
+}
+
+// Follow finger or hold to turn, live: which of the two drag modes the drag uses.
+- (void)dragModeTapped {
+    _dragModeHold = !_dragModeHold;
+    [NSUserDefaults.standardUserDefaults setObject:_dragModeHold ? @"hold" : @"follow" forKey:kDragMode];
+    shell::clear_camera_hold();
+    // A finger already down keeps its place: the hold measures from here, so switching mid-drag
+    // does not jump the camera.
+    _rightOrigin = _rightPrev;
     [self syncDrawer];
 }
 

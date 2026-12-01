@@ -43,24 +43,20 @@ extern std::atomic<bool> g_keys_used;   // a key or mouse button went down since
 enum VirtualAxis { VLeftX, VLeftY, VRightX, VRightY, VLeftTrigger, VRightTrigger };
 extern std::atomic<uint32_t> g_virtual_buttons;
 extern std::atomic<float> g_virtual_axis[6];
-// The camera drag (iOS, touchpad_ios.mm): finger movement on the camera side, in points since the last
-// poll, +x right, +y up (the right stick's own signs). Unlike the sustained VRightX/VRightY stick,
-// this is a delta: poll_gamepad() takes it once per frame and holds it as the right stick for as
-// long as the finger keeps moving, because the game smooths the camera and a one-frame pulse only
-// twitches it a pixel. Between touch events the held stick stays steady, and once the finger has
-// really stopped (no fresh drag for 25 ms) it decays smoothly in real time, so the camera still
-// stops promptly without stuttering. Add to it from the touch thread; the poll
-// consumes it (exchange with 0).
-extern std::atomic<float> g_virtual_camera_dx;
-extern std::atomic<float> g_virtual_camera_dy;
-// Points of drag per second that mean a fully pushed right stick (before sensitivity, which the
-// touchpad applies when it adds the drag). Time-based, so the camera turns the same at 60 and
-// 120 Hz: a per-frame scale would halve the speed on a 120 Hz screen, where a frame holds half
-// the points. 120 points a second is a slow drag; a comfortable swipe is several times that.
-// (Was 2 points a frame, which is 120 a second at 60 Hz but only 60 a second's worth at 120 Hz.)
-constexpr float kCameraDragPointsPerSecondForFullStick = 120.0f;
-void add_camera_drag(float dx, float dy);  // accumulate a drag delta (any thread)
-void clear_camera_drag();                  // drop any drag not yet polled (any thread)
+// The camera drag in "Hold to turn" mode (iOS, touchpad_ios.mm): the finger's displacement from
+// where it went down, as a right-stick deflection (-1..1, +x right, +y up). Unlike the old
+// velocity design, this is a level, not a delta: the touchpad writes the current deflection on
+// every move and the poll reads it (load, not exchange) each frame, so the camera turns for as
+// long as the finger is held displaced and stops when it lifts (the hold is zeroed). In "Follow
+// finger" mode the drag goes straight to the mouse-look and nothing ever writes these. Set from
+// the touch thread; read by the poll.
+extern std::atomic<float> g_virtual_camera_hold_x;
+extern std::atomic<float> g_virtual_camera_hold_y;
+// Points of displacement (before sensitivity, which the touchpad applies) that mean a fully
+// pushed right stick: 140, the BlueWake full-tilt travel, a comfortable thumb swipe.
+constexpr float kCameraDragHoldFullTiltPoints = 140.0f;
+void set_camera_hold(float x, float y);  // the current hold deflection (any thread)
+void clear_camera_hold();                // drop the hold deflection (any thread)
 extern std::atomic<bool> g_virtual_pad_present;  // the game finds a pad even with no controller connected
 extern const bool g_hidden;             // SCIMITAR_HIDDEN
 extern const bool g_metal;              // the Metal renderer
